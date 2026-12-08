@@ -20,18 +20,35 @@ inputs:
       Extended regex matched against "<crate> <version>" lines; matching crates are excluded from the check. Workspace members are always excluded.
     required: false
     default: ''
-  project:
-    description: 'Eclipse project ID used when creating review requests'
-    required: false
-    default: 'automotive.opensovd'
-  token:
-    description: 'Eclipse GitLab token; if set, review requests are created for unvetted dependencies'
+  exclude-workspace-members:
+    description: >-
+      Space-separated workspace members whose dependencies are not checked, e.g. test-only crates that are never distributed. Dependencies still used by other members are checked.
     required: false
     default: ''
   summary-file:
     description: 'Path of the generated DEPENDENCIES summary file'
     required: false
     default: 'DEPENDENCIES.txt'
+  timeout:
+    description: 'Timeout in seconds for the license lookups of the Eclipse Dash License Tool'
+    required: false
+    default: '300'
+  batch-size:
+    description: 'Number of dependencies per license lookup request; smaller batches avoid service timeouts'
+    required: false
+    default: '25'
+  attempts:
+    description: 'Number of attempts when the Eclipse Dash License Tool fails without results (e.g. service errors)'
+    required: false
+    default: '3'
+  dash-version:
+    description: 'Eclipse Dash License Tool version to use'
+    required: false
+    default: '1.1.0'
+  dash-sha256:
+    description: 'Expected SHA-256 checksum of the Eclipse Dash JAR (required if dash-version is changed)'
+    required: false
+    default: 'ba4e84e1981f0e51f92a42ec8fc8b9668dabb08d1279afde46b8414e11752b06'
 outputs:
   checks-failed:
     description: "'1' if some dependencies could not be vetted, '0' otherwise"
@@ -40,15 +57,26 @@ outputs:
 runs:
   using: 'composite'
   steps:
+    - name: Cache Eclipse Dash JAR
+      uses: actions/cache@v5
+      with:
+        path: ${{ runner.temp }}/eclipse-dash/org.eclipse.dash.licenses-${{ inputs.dash-version }}.jar
+        key: eclipse-dash-${{ inputs.dash-version }}-${{ inputs.dash-sha256 }}
+
     - name: Check 3rd party license compatibility
       id: run-checks
       shell: bash
       env:
         MANIFEST_PATH: ${{ inputs.manifest-path }}
         EXCLUDE_REGEX: ${{ inputs.exclude-regex }}
-        PROJECT: ${{ inputs.project }}
-        DASH_TOKEN: ${{ inputs.token }}
+        EXCLUDE_WORKSPACE_MEMBERS: ${{ inputs.exclude-workspace-members }}
         DASH_SUMMARY: ${{ inputs.summary-file }}
+        DASH_TIMEOUT: ${{ inputs.timeout }}
+        DASH_BATCH: ${{ inputs.batch-size }}
+        DASH_ATTEMPTS: ${{ inputs.attempts }}
+        DASH_VERSION: ${{ inputs.dash-version }}
+        DASH_SHA256: ${{ inputs.dash-sha256 }}
+        DASH_JAR: ${{ runner.temp }}/eclipse-dash/org.eclipse.dash.licenses-${{ inputs.dash-version }}.jar
       run: |
         if bash "${GITHUB_ACTION_PATH}/check-3rd-party-licenses.sh"; then
           echo "checks-failed=0" >> "$GITHUB_OUTPUT"
@@ -61,7 +89,7 @@ runs:
 
     - name: Upload DEPENDENCIES file
       if: ${{ steps.run-checks.outputs.checks-failed == '1' }}
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: 3rd-party-dependencies
         path: ${{ inputs.summary-file }}
@@ -69,4 +97,6 @@ runs:
     - name: Fail if dependencies could not be vetted
       if: ${{ steps.run-checks.outputs.checks-failed == '1' }}
       shell: bash
-      run: exit 1
+      run: |
+        echo "::error::License check failed, see the job summary and the 3rd-party-dependencies artifact for details."
+        exit 1
