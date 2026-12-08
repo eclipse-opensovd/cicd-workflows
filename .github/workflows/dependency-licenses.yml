@@ -1,0 +1,81 @@
+# SPDX-FileCopyrightText: 2026 Copyright (c) Contributors to the Eclipse Foundation
+#
+# See the NOTICE file(s) distributed with this work for additional
+# information regarding copyright ownership.
+#
+# This program and the accompanying materials are made available under the
+# terms of the Apache License Version 2.0 which is available at
+# https://www.apache.org/licenses/LICENSE-2.0
+#
+# SPDX-License-Identifier: Apache-2.0
+
+name: Dependency Licenses
+
+on:
+  workflow_call:
+    inputs:
+      manifest-path:
+        description: "Path to the Cargo.toml of the workspace to check"
+        type: string
+        default: "Cargo.toml"
+      exclude-regex:
+        description: "Extended regex of '<crate> <version>' lines to exclude (workspace members are always excluded)"
+        type: string
+        default: ""
+      exclude-workspace-members:
+        description: "Space-separated workspace members whose dependencies are not checked (e.g. test-only crates)"
+        type: string
+        default: ""
+      timeout:
+        description: "Timeout in seconds for the license lookups of the Eclipse Dash License Tool"
+        type: string
+        default: "300"
+      batch-size:
+        description: "Number of dependencies per license lookup request; smaller batches avoid service timeouts"
+        type: string
+        default: "25"
+      attempts:
+        description: "Number of attempts when the Eclipse Dash License Tool fails without results (e.g. service errors)"
+        type: string
+        default: "3"
+      dash-version:
+        description: "Eclipse Dash License Tool version to use"
+        type: string
+        default: "1.1.0"
+      dash-sha256:
+        description: "Expected SHA-256 checksum of the Eclipse Dash JAR (required if dash-version is changed)"
+        type: string
+        default: "ba4e84e1981f0e51f92a42ec8fc8b9668dabb08d1279afde46b8414e11752b06"
+      cicd-workflows-ref:
+        description: "Ref of eclipse-opensovd/cicd-workflows to take the license check action from"
+        type: string
+        default: "main"
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-licenses:
+    name: Check 3rd party Rust dependencies' licenses
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Checkout cicd-workflows
+        uses: actions/checkout@v6
+        with:
+          repository: eclipse-opensovd/cicd-workflows
+          ref: ${{ inputs.cicd-workflows-ref }}
+          path: .cicd-workflows
+
+      - name: Check licenses
+        uses: ./.cicd-workflows/dash-license-check-action
+        with:
+          manifest-path: ${{ inputs.manifest-path }}
+          exclude-regex: ${{ inputs.exclude-regex }}
+          exclude-workspace-members: ${{ inputs.exclude-workspace-members }}
+          timeout: ${{ inputs.timeout }}
+          batch-size: ${{ inputs.batch-size }}
+          attempts: ${{ inputs.attempts }}
+          dash-version: ${{ inputs.dash-version }}
+          dash-sha256: ${{ inputs.dash-sha256 }}

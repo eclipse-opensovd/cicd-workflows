@@ -110,6 +110,91 @@ jobs:
   or the pre-installed active toolchain is used.
 - `extra-args`: Additional arguments passed to `cargo clippy` (default: `"--all-features"`).
 
+#### Dependency License Check (Eclipse Dash)
+
+Checks the licenses of all 3rd party Rust dependencies (normal dependencies, no build/dev
+dependencies) with the [Eclipse Dash License Tool](https://github.com/eclipse-dash/dash-licenses).
+Workspace members are excluded automatically. If some dependencies cannot be vetted, the job fails
+and the generated `DEPENDENCIES.txt` summary is uploaded as artifact.
+
+Use the reusable workflow:
+
+```yaml
+jobs:
+  dependency-licenses:
+    uses: eclipse-opensovd/cicd-workflows/.github/workflows/dependency-licenses.yml@main
+    with:
+      exclude-regex: '^mbedtls-'  # optional
+      exclude-workspace-members: 'integration-tests'  # optional
+```
+
+or the action directly (requires Rust, `jq` and Java on the runner, all present on
+`ubuntu-26.04`):
+
+```yaml
+      - uses: eclipse-opensovd/cicd-workflows/dash-license-check-action@main
+```
+
+**Inputs:**
+
+- `manifest-path`: Path to the workspace `Cargo.toml` (default: `"Cargo.toml"`).
+- `exclude-regex`: Extended regex matched against `<crate> <version>` lines to exclude crates.
+- `exclude-workspace-members`: Space-separated workspace members whose dependencies are not checked.
+  Dependencies that are also used by other members are still checked. See below for when this is
+  allowed.
+- `timeout`: Timeout in seconds for the Dash license lookups (default: `"300"`).
+- `batch-size`: Number of dependencies per license lookup request (default: `"25"`). Smaller
+  batches avoid timeouts of the ClearlyDefined service.
+- `attempts`: Number of attempts if Dash fails without results, e.g. on service errors (default: `"3"`).
+- `dash-version`: Eclipse Dash License Tool version (default: `"1.1.0"`). The JAR is downloaded
+  from `repo.eclipse.org`, verified against `dash-sha256` and cached with `actions/cache`.
+- `dash-sha256`: Expected SHA-256 checksum of the Dash JAR. Defaults to the checksum of the
+  default version and must be set when `dash-version` is changed.
+- `cicd-workflows-ref`: Ref of this repository the action is taken from (workflow only, default:
+  `"main"`). Set it to the same ref as the workflow when pinning to a commit.
+- `summary-file`: Path of the generated summary (action only, default: `"DEPENDENCIES.txt"`).
+
+**Test-only dependencies:** the
+[Eclipse Project Handbook (Test and Build Dependencies)](https://www.eclipse.org/projects/handbook/#ip-third-party)
+treats test and build dependencies that the project does not distribute as non-distribution
+content that does not need to be vetted. `[dev-dependencies]` and `[build-dependencies]` are never
+checked. Workspace members that only exist for testing (e.g. an integration test crate) can be
+skipped with `exclude-workspace-members`, as long as nothing they pull in is shipped. The handbook
+still requires the project documentation to list these dependencies, how they are obtained and
+their licenses.
+
+#### Requesting reviews for unvetted dependencies
+
+The CI check never creates review requests. Dependencies reported as not vetted have to be
+submitted to the Eclipse IP team ([IPLab](https://gitlab.eclipse.org/eclipsefdn/emo-team/iplab))
+by a committer, by running the same script locally with an Eclipse GitLab token. Doing this
+locally keeps the personal token out of GitHub secrets and avoids review requests for dependencies
+that only exist in unmerged pull requests. Dash does not create a request if one already exists
+for the same dependency version.
+
+**Getting the token:**
+
+1. Make sure you are a committer on at least one Eclipse project (required by Dash for
+   review requests).
+2. Sign in at [gitlab.eclipse.org](https://gitlab.eclipse.org) with your Eclipse Foundation account.
+3. Open
+   [Edit profile -> Access tokens](https://gitlab.eclipse.org/-/user_settings/personal_access_tokens)
+   and add a new personal access token with the scope `api`. Use a short expiry date.
+4. Keep the token private. Do not store it in repository or organization secrets.
+
+**Requesting the reviews** (requires Rust, `jq`, Java and `curl` or `wget`), from the root of
+the Cargo workspace, ideally on an up-to-date `main`:
+
+```sh
+git clone https://github.com/eclipse-opensovd/cicd-workflows.git /tmp/cicd-workflows
+read -rs DASH_TOKEN && export DASH_TOKEN
+EXCLUDE_WORKSPACE_MEMBERS="integration-tests" PROJECT="automotive.opensovd" \
+  /tmp/cicd-workflows/dash-license-check-action/check-3rd-party-licenses.sh
+```
+
+Use the same exclusions as in the CI workflow. Dash prints a link to the IPLab issue for each
+dependency. The CI check passes once the IP team has approved them.
+
 ## Actions in This Repository
 
 ### Pre-commit Action (`pre-commit-action/`)
