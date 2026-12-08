@@ -110,6 +110,41 @@ jobs:
   or the pre-installed active toolchain is used.
 - `extra-args`: Additional arguments passed to `cargo clippy` (default: `"--all-features"`).
 
+#### Dependency License Check (Eclipse Dash)
+
+Checks the licenses of all 3rd party Rust dependencies (normal dependencies, no build/dev
+dependencies) with the [Eclipse Dash License Tool](https://github.com/eclipse-dash/dash-licenses).
+Workspace members are excluded automatically. If some dependencies cannot be vetted, the job fails
+and the generated `DEPENDENCIES.txt` summary is uploaded as artifact.
+
+Use the reusable workflow:
+
+```yaml
+jobs:
+  dependency-licenses:
+    uses: eclipse-opensovd/cicd-workflows/.github/workflows/dependency-licenses.yml@main
+    with:
+      exclude-regex: '^mbedtls-'  # optional
+    secrets:
+      dash-token: ${{ secrets.DASH_TOKEN }}  # optional, creates review requests
+```
+
+or the action directly (requires Rust, `jq` and Java on the runner, all present on
+`ubuntu-26.04`):
+
+```yaml
+      - uses: eclipse-opensovd/cicd-workflows/dash-license-check-action@main
+```
+
+**Inputs:**
+
+- `manifest-path`: Path to the workspace `Cargo.toml` (default: `"Cargo.toml"`).
+- `exclude-regex`: Extended regex matched against `<crate> <version>` lines to exclude crates.
+- `project`: Eclipse project ID for review requests (default: `"automotive.opensovd"`).
+- `token` / `dash-token` secret: Eclipse GitLab token; if set, review requests are created for
+  unvetted dependencies.
+- `summary-file`: Path of the generated summary (action only, default: `"DEPENDENCIES.txt"`).
+
 ## Actions in This Repository
 
 ### Pre-commit Action (`pre-commit-action/`)

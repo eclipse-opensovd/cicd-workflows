@@ -1,0 +1,50 @@
+# SPDX-FileCopyrightText: 2026 Copyright (c) Contributors to the Eclipse Foundation
+#
+# See the NOTICE file(s) distributed with this work for additional
+# information regarding copyright ownership.
+#
+# This program and the accompanying materials are made available under the
+# terms of the Apache License Version 2.0 which is available at
+# https://www.apache.org/licenses/LICENSE-2.0
+#
+# SPDX-License-Identifier: Apache-2.0
+
+name: Dependency Licenses
+
+on:
+  workflow_call:
+    inputs:
+      manifest-path:
+        description: "Path to the Cargo.toml of the workspace to check"
+        type: string
+        default: "Cargo.toml"
+      exclude-regex:
+        description: "Extended regex of '<crate> <version>' lines to exclude (workspace members are always excluded)"
+        type: string
+        default: ""
+      project:
+        description: "Eclipse project ID used when creating review requests"
+        type: string
+        default: "automotive.opensovd"
+    secrets:
+      dash-token:
+        description: "Eclipse GitLab token; if set, review requests are created for unvetted dependencies"
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-licenses:
+    name: Check 3rd party Rust dependencies' licenses
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Check licenses
+        uses: eclipse-opensovd/cicd-workflows/dash-license-check-action@main
+        with:
+          manifest-path: ${{ inputs.manifest-path }}
+          exclude-regex: ${{ inputs.exclude-regex }}
+          project: ${{ inputs.project }}
+          token: ${{ secrets.dash-token }}

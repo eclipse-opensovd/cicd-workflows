@@ -1,0 +1,72 @@
+# SPDX-FileCopyrightText: 2026 Copyright (c) Contributors to the Eclipse Foundation
+#
+# See the NOTICE file(s) distributed with this work for additional
+# information regarding copyright ownership.
+#
+# This program and the accompanying materials are made available under the
+# terms of the Apache License Version 2.0 which is available at
+# https://www.apache.org/licenses/LICENSE-2.0
+#
+# SPDX-License-Identifier: Apache-2.0
+name: 'Eclipse Dash License Check'
+description: "Check the licenses of 3rd party Rust dependencies with the Eclipse Dash License Tool"
+inputs:
+  manifest-path:
+    description: 'Path to the Cargo.toml of the workspace to check'
+    required: false
+    default: 'Cargo.toml'
+  exclude-regex:
+    description: >-
+      Extended regex matched against "<crate> <version>" lines; matching crates are excluded from the check. Workspace members are always excluded.
+    required: false
+    default: ''
+  project:
+    description: 'Eclipse project ID used when creating review requests'
+    required: false
+    default: 'automotive.opensovd'
+  token:
+    description: 'Eclipse GitLab token; if set, review requests are created for unvetted dependencies'
+    required: false
+    default: ''
+  summary-file:
+    description: 'Path of the generated DEPENDENCIES summary file'
+    required: false
+    default: 'DEPENDENCIES.txt'
+outputs:
+  checks-failed:
+    description: "'1' if some dependencies could not be vetted, '0' otherwise"
+    value: ${{ steps.run-checks.outputs.checks-failed }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Check 3rd party license compatibility
+      id: run-checks
+      shell: bash
+      env:
+        MANIFEST_PATH: ${{ inputs.manifest-path }}
+        EXCLUDE_REGEX: ${{ inputs.exclude-regex }}
+        PROJECT: ${{ inputs.project }}
+        DASH_TOKEN: ${{ inputs.token }}
+        DASH_SUMMARY: ${{ inputs.summary-file }}
+      run: |
+        if bash "${GITHUB_ACTION_PATH}/check-3rd-party-licenses.sh"; then
+          echo "checks-failed=0" >> "$GITHUB_OUTPUT"
+          echo "License information of 3rd party dependencies has been vetted successfully." >> "$GITHUB_STEP_SUMMARY"
+        else
+          echo "checks-failed=1" >> "$GITHUB_OUTPUT"
+          echo "License information of some 3rd party dependencies could not be vetted successfully." >> "$GITHUB_STEP_SUMMARY"
+          echo "A DEPENDENCIES file containing the vetted information has been attached to this workflow run." >> "$GITHUB_STEP_SUMMARY"
+        fi
+
+    - name: Upload DEPENDENCIES file
+      if: ${{ steps.run-checks.outputs.checks-failed == '1' }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: 3rd-party-dependencies
+        path: ${{ inputs.summary-file }}
+
+    - name: Fail if dependencies could not be vetted
+      if: ${{ steps.run-checks.outputs.checks-failed == '1' }}
+      shell: bash
+      run: exit 1
